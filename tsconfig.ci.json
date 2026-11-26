@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/worker.ts", "src/worker/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/worker.ts", "src/worker/**/*.ts", "src/server/**/*.ts", "netlify/**/*.ts", "api/**/*.ts", "tests/**/*.ts"]
 }

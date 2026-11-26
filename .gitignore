@@ -5,3 +5,4 @@ dist-web/
 *.log
 tests/.tmp-state*/
 .vitest/
+dist-server/

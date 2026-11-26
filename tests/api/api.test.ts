@@ -475,6 +475,56 @@ describe("全部檔案", () => {
 	});
 });
 
+describe("檔案上傳 / 下載 / 預覽", () => {
+	const MD = "# 上傳測試\n\n內容";
+
+	it("multipart 上傳（欄位名 file）；同名覆寫", async () => {
+		const form = new FormData();
+		form.append("sessionId", "1");
+		form.append("file", new File([MD], "xfer-upload.md", { type: "text/markdown" }));
+		const res = await api("/api/files/upload", { method: "POST", body: form });
+		expect(res.status).toBe(200);
+		expect(res.json).toMatchObject({ ok: true, sessionId: "1", uploaded: ["xfer-upload.md"], skipped: [] });
+
+		const content = await api("/api/files/content?sessionId=1&name=xfer-upload.md");
+		expect(content.json).toMatchObject({ name: "xfer-upload.md", content: MD });
+
+		const form2 = new FormData();
+		form2.append("sessionId", "1");
+		form2.append("file", new File([`${MD}\nextra`], "xfer-upload.md", { type: "text/markdown" }));
+		const res2 = await api("/api/files/upload", { method: "POST", body: form2 });
+		expect(res2.json.uploaded).toEqual(["xfer-upload.md"]);
+	});
+
+	it("下載（attachment）與預覽（inline）同一份內容", async () => {
+		const dl = await fetch(`${BASE}/api/files/download?sessionId=1&name=xfer-upload.md`);
+		expect(dl.status).toBe(200);
+		expect(dl.headers.get("content-disposition")).toBe('attachment; filename="xfer-upload.md"; filename*=UTF-8\'\'xfer-upload.md');
+		expect(dl.headers.get("content-type") ?? "").toContain("text/markdown");
+		expect(await dl.text()).toContain("extra");
+
+		const pv = await fetch(`${BASE}/api/files/preview?sessionId=1&name=xfer-upload.md`);
+		expect(pv.status).toBe(200);
+		expect(pv.headers.get("content-disposition") ?? "").toContain("inline;");
+	});
+
+	it("Cloudflare 部署只收文字：二進位檔逐檔進 skipped，合法檔照常", async () => {
+		const form = new FormData();
+		form.append("sessionId", "1");
+		form.append("file", new File([new Uint8Array([0x00, 0x01, 0x80, 0xff])], "xfer.bin"));
+		form.append("file", new File(["ok"], "xfer-ok.txt"));
+		const res = await api("/api/files/upload", { method: "POST", body: form });
+		expect(res.status).toBe(200);
+		expect(res.json.uploaded).toEqual(["xfer-ok.txt"]);
+		expect(res.json.skipped).toEqual([{ name: "xfer.bin", reason: "二進位檔案：Cloudflare 部署請改用 Netlify/Vercel（物件存儲）版本" }]);
+	});
+
+	it("下載不存在檔 → 404", async () => {
+		const res = await api("/api/files/download?sessionId=1&name=never-existed-xfer.md");
+		expect(res.status).toBe(404);
+	});
+});
+
 describe("檔案分享", () => {
 	const MD = "# 分享測試\n\n**重點** 與 `code`\n\n- 第一條\n- 第二條\n\n| 列 | 值 |\n| --- | --- |\n| a | 1 |";
 	const TOC = "# 總覽\n\n## 第一節\n\n內容\n\n## 第二節\n\n### 小節\n\n內容\n\n## 重複\n\n## 重複";

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "vitest run",
     "dev:web": "vite src/web",
+    "dev:server": "esbuild src/server/dev-server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-server/dev-server.cjs && node dist-server/dev-server.cjs",
     "build:web": "vite build src/web --outDir ../../dist-web",
     "test:unit": "vitest run tests/unit",
     "test:api": "vitest run tests/api",
@@ -18,11 +19,13 @@
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
     "@earendil-works/chord": "1.3.0",
     "@earendil-works/pi-ai": "^1.3.0",
     "@earendil-works/pi-codemode": "^1.3.0",
     "@earendil-works/pi-durable": "^1.3.0",
     "@earendil-works/pi-mcp": "^1.3.0",
+    "@neondatabase/serverless": "^1.2.1",
     "lucide-react": "^1.59.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

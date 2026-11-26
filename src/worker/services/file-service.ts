@@ -22,6 +22,14 @@ export interface FileService {
 	listAll(query: string): AllFileRow[];
 }
 
+/** 上傳檔名清洗：`a/b/報告 v2.md` → `報告 v2.md`；`..`、純空白、隱藏點檔皆非法。 */
+export function sanitizeUploadName(raw: string): string {
+	const base = raw.replace(/\\/g, "/").split("/").pop() ?? "";
+	const name = base.replace(/[\x00-\x1f\x7f]/g, "").replace(/^[.\s]+/, "").trim().slice(0, 200);
+	if (!name || name === "." || name === ".." || !/[^\s]/.test(name)) return "";
+	return name;
+}
+
 export function createFileService({ sql, now = () => new Date().toISOString() }: FileServiceDeps): FileService {
 	return {
 		list(sessionId) {

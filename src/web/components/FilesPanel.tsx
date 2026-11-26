@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { parseAllFiles } from "../lib/collections";
 import { formatSize, formatTime } from "../lib/format";
@@ -10,18 +10,30 @@ interface FilesPanelProps {
 	onOpen: (sessionId: string, name: string) => void;
 	/** 聊天輪次 / 刪除後重新整理。 */
 	refreshTick: number;
+	/** 手動上傳的目標會話（v1.3.0）：缺省落回 "1"。 */
+	defaultSessionId?: string;
 	/** 刪除後通知外層重新整理工作臺與會話檔案列表。 */
 	onChanged?: () => void;
 	onCollapse?: () => void;
 }
 
 /** 左欄「全部檔案」（v0.45.0）：當前使用者所有會話產出的檔案，跨會話一覽。 */
-export function FilesPanel({ onOpen, refreshTick, onChanged, onCollapse }: FilesPanelProps) {
+export function FilesPanel({ onOpen, refreshTick, defaultSessionId, onChanged, onCollapse }: FilesPanelProps) {
 	const [files, setFiles] = useState<AllFileInfo[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [localTick, setLocalTick] = useState(0);
+	const [uploading, setUploading] = useState(false);
+	const [toast, setToast] = useState<string | null>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	// Toast 短暫提示自動消褪（上傳結果 / 下載失敗）。
+	useEffect(() => {
+		if (!toast) return;
+		const timer = window.setTimeout(() => setToast(null), 6000);
+		return () => window.clearTimeout(timer);
+	}, [toast]);
 
 	const load = useCallback(() => {
 		setLoading(true);
@@ -55,6 +67,52 @@ export function FilesPanel({ onOpen, refreshTick, onChanged, onCollapse }: Files
 		})();
 	};
 
+	/** 手動上傳到當前會話（v1.3.0）：多檔一次送，逐檔回報跳過原因。 */
+	const handleUpload = (list: FileList | null) => {
+		const picked = list ? Array.from(list) : [];
+		if (picked.length === 0) return;
+		const target = (defaultSessionId ?? "1").trim() || "1";
+		setUploading(true);
+		setToast(null);
+		void (async () => {
+			try {
+				const result = await api.uploadFiles(picked, target);
+				const uploaded = result.uploaded ?? [];
+				const skipped = result.skipped ?? [];
+				if (uploaded.length === 0) {
+					setToast(skipped.length > 0 ? `上傳失敗：${skipped.map((s) => `${s.name}（${s.reason}）`).join("；")}` : "沒有可上傳的檔案");
+				} else if (skipped.length > 0) {
+					setToast(`已上傳 ${uploaded.length} 個：${skipped.map((s) => `${s.name}：${s.reason}`).join("；")}`);
+				} else {
+					setToast(`已上傳 ${uploaded.length} 個檔案到「${target}」`);
+				}
+				setLocalTick((tick) => tick + 1);
+				onChanged?.();
+			} catch (err) {
+				setToast(err instanceof Error ? err.message : "上傳失敗");
+			} finally {
+				setUploading(false);
+				if (fileInputRef.current) fileInputRef.current.value = "";
+			}
+		})();
+	};
+
+	/** 下載：位元組經 objectURL 觸發，檔名取自 content-disposition。 */
+	const download = (file: AllFileInfo) => {
+		void (async () => {
+			try {
+				await api.downloadFile(file.sessionId, file.name);
+			} catch (err) {
+				setToast(err instanceof Error ? err.message : "下載失敗");
+			}
+		})();
+	};
+
+	/** 預覽：inline 回應開新分頁（圖片 / PDF / 純文字瀏覽器直接渲染）。 */
+	const preview = (file: AllFileInfo) => {
+		window.open(api.previewFileUrl(file.sessionId, file.name), "_blank", "noopener");
+	};
+
 	const q = query.trim().toLowerCase();
 	const visible = q
 		? files.filter((file) => file.name.toLowerCase().includes(q) || file.sessionTitle.toLowerCase().includes(q))
@@ -81,14 +139,41 @@ export function FilesPanel({ onOpen, refreshTick, onChanged, onCollapse }: Files
 			</div>
 
 			<div className="shrink-0 border-b border-slate-800/70 p-2.5">
-				<input
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-					placeholder="按檔名或會話名篩選…"
-					aria-label="篩選檔案"
-					className="w-full rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500"
-				/>
+				<div className="flex items-center gap-1.5">
+					<input
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						placeholder="按檔名或會話名篩選…"
+						aria-label="篩選檔案"
+						className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500"
+					/>
+					<input
+						ref={fileInputRef}
+						type="file"
+						multiple
+						className="hidden"
+						aria-hidden
+						tabIndex={-1}
+						onChange={(event) => handleUpload(event.target.files)}
+					/>
+					<button
+						type="button"
+						onClick={() => fileInputRef.current?.click()}
+						disabled={uploading}
+						title={`上傳檔案到當前會話（${(defaultSessionId ?? "1").trim() || "1"}）`}
+						aria-label="上傳檔案"
+						className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 p-1.5 text-slate-300 transition-colors hover:bg-slate-700 hover:text-slate-100 disabled:opacity-50"
+					>
+						<Icon name={uploading ? "loader" : "upload"} className={`h-4 w-4${uploading ? " animate-spin" : ""}`} />
+					</button>
+				</div>
 			</div>
+
+			{toast && (
+				<p className="mx-2.5 mt-2 shrink-0 rounded-lg border border-sky-500/30 bg-sky-950/30 px-2.5 py-1.5 text-xs leading-relaxed text-sky-300/90">
+					{toast}
+				</p>
+			)}
 
 			<div className="min-h-0 flex-1 overflow-y-auto p-2">
 				{error && (
@@ -131,15 +216,35 @@ export function FilesPanel({ onOpen, refreshTick, onChanged, onCollapse }: Files
 									</span>
 								</span>
 							</button>
-							<button
-								type="button"
-								onClick={() => remove(file)}
-								aria-label={`刪除檔案 ${file.name}`}
-								title={`刪除 ${file.name}`}
-								className="shrink-0 rounded-md px-1.5 py-1 text-slate-500 opacity-0 transition-all hover:bg-red-950/60 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100"
-							>
-								<Icon name="trash" className="h-3.5 w-3.5" />
-							</button>
+							<span className="flex shrink-0 items-center">
+								<button
+									type="button"
+									onClick={() => download(file)}
+									aria-label={`下載檔案 ${file.name}`}
+									title={`下載 ${file.name}`}
+									className="rounded-md px-1.5 py-1 text-slate-500 opacity-0 transition-all hover:bg-slate-950/60 hover:text-slate-200 focus-visible:opacity-100 group-hover:opacity-100"
+								>
+									<Icon name="download" className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									onClick={() => preview(file)}
+									aria-label={`預覽檔案 ${file.name}`}
+									title={`預覽 ${file.name}`}
+									className="rounded-md px-1.5 py-1 text-slate-500 opacity-0 transition-all hover:bg-slate-950/60 hover:text-slate-200 focus-visible:opacity-100 group-hover:opacity-100"
+								>
+									<Icon name="external" className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									onClick={() => remove(file)}
+									aria-label={`刪除檔案 ${file.name}`}
+									title={`刪除 ${file.name}`}
+									className="rounded-md px-1.5 py-1 text-slate-500 opacity-0 transition-all hover:bg-red-950/60 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100"
+								>
+									<Icon name="trash" className="h-3.5 w-3.5" />
+								</button>
+							</span>
 						</li>
 					))}
 				</ul>

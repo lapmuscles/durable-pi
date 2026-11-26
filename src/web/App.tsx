@@ -1567,6 +1567,7 @@ export default function App() {
 		) : activeRailView === "files" ? (
 			<FilesPanel
 				refreshTick={panelTick}
+				defaultSessionId={sessionId}
 				onOpen={handleOpenFileAcrossSessions}
 				onChanged={() => setPanelTick((tick) => tick + 1)}
 				onCollapse={toggleLeft}

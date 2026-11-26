@@ -141,6 +141,42 @@ npx wrangler secret put ACCESS_PASSWORD
 
 Or push to `main` and let GitHub Actions deploy. Add `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `SMOKE_PASSWORD` to the repository secrets; CI runs the test suite, deploys, and smoke-tests the live Worker.
 
+### Portable runtime: Netlify / Vercel (Neon + object storage)
+
+The same REST contract also runs on a Node serverless platform. `src/server/` is the portable runtime: users, settings, providers, sessions and file metadata live in **Neon (Postgres)**, and file *bytes* in any **S3-compatible object storage** (Cloudflare R2, MinIO, Wasabi, ...). File upload / list / download / preview / delete, settings, providers and multi-user management are fully functional; the agent loop (chat, knowledge base, skills, share pages, automations) returns `503` pointing at the Cloudflare deployment — it needs per-user Durable Objects, which only Cloudflare provides.
+
+Shared variables, whichever platform:
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `ACCESS_PASSWORD` | yes | Owner password; the runtime fails closed (503) without it |
+| `DATABASE_URL` | yes | Neon connection string (use the `-pooler` / port 6543 endpoint; it runs the idempotent DDL from `src/server/schema.ts` on boot) |
+| `S3_ENDPOINT` / `S3_BUCKET` | for file bytes | Object storage; without them every file byte endpoint returns 503 (metadata still works) |
+| `S3_REGION` | suggested | e.g. `auto` for R2, your region otherwise |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | for external S3 | Leave unset for R2 (same-account) or SigV4-signed buckets |
+| `S3_FORCE_PATH_STYLE` | only with MinIO | `1` for path-style URLs |
+| `PI_ALLOW_OPEN` | no | `1` disables the password gate (local debugging only) |
+| `BUILD` / `DEMO_SHARE_URL` / `REPO_URL` | no | Shown on the landing page, same names as the Worker |
+| `PI_MEMORY_STORAGE` | no | `1` keeps file bytes in process memory instead of S3 (local only) |
+
+**Netlify** — import the repository in the Netlify UI and finish. `netlify.toml` already sets the build command (`npm run build:web`), the publish directory (`dist-web`), and the routing (`/api/*` → one bundled function that shares `createApp`; `/*` → `dist-web/index.html`). No build settings to touch in the UI; just add the environment variables above under Site settings.
+
+**Vercel** — import the repository in the Vercel UI, then one required setting: **Project Settings → General → Output Directory = `dist-web`** (Vercel refuses to set this from `vercel.json`; the build command `npm run build:web` is set there). `api/api/[[...path]].ts` catches every `/api/*` request into the same handler.
+
+**Local run without Cloudflare:**
+
+```bash
+export DATABASE_URL="postgres://user:password@host/db"
+export S3_ENDPOINT="https://r2.develop.aws"
+export S3_BUCKET="pi-files"
+# Portable runtime server: http://127.0.0.1:8787 (overridable via PORT / HOST)
+npm run dev:server
+```
+
+Then `npm run dev:web` in a second terminal — Vite proxies `/api` to 8787 by default, or point it anywhere with `PI_PROXY_TARGET=http://127.0.0.1:9000`. Without a database URL the server exits with the missing-variable name list instead of serving.
+
+Contract equivalence is pinned by `tests/unit/portable-runtime.test.ts` (full REST surface against Node's in-memory SQLite + in-memory storage) and by the Worker suite's file upload / download / preview cases in `tests/api/api.test.ts`; both run in CI.
+
 ### Optional: turn on Workers AI and Vectorize
 
 Neither binding ships with `wrangler.jsonc`, and nothing in the default install needs them. Adding them back is a config edit plus one CLI command — no code change, the code paths are already there and degrade when unbound.
