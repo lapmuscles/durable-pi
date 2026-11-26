@@ -28,7 +28,7 @@
 单页应用，无路由库。`src/web/main.tsx` 挂载 `App`；「页面」由 `railView` + `overlay`（设置 / 知识库 / MCP / 技能）+ `leftOpen` + `rightOpen` + `mobileTab` 组合出来。
 
 ```
-App（頁面層，1880 行）
+App（頁面層，1881 行）
 ├─ LoginGate                          未登录整屏闸门
 ├─ Rail                               常驻竖栏：sessions / files / 分享 / 定时 / 用户 + kb / mcp / skills 三个弹窗入口（分享 / 定时带未读圆点，NERE-74）
 ├─ 左栏内容（随 railView 切换，可收起）
@@ -126,7 +126,7 @@ App（頁面層，1880 行）
 | `KnowledgePanel.tsx` | 5 | `/api/kb*` |
 | `UsersPanel.tsx` | 4 | `/api/users*` |
 | `ShareDialog.tsx` | 2 | `/api/shares`, `/api/share` |
-| `FilesPanel.tsx` | 2 | `/api/files/all`, `/api/files` |
+| `FilesPanel.tsx` | 5 | `/api/files/all`, `/api/files`（刪）, `/api/files/upload`（上傳）, `/api/files/download`, `/api/files/preview` |
 | `Composer.tsx` | 2 | `/api/context`, `/api/model` |
 | `Workbench.tsx` | 1 | `/api/files/content` |
 | `hooks/useSettingsData.ts` | 16 | 设置弹窗的全部读写（见上一行） |

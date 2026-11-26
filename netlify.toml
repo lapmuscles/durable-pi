@@ -1,0 +1,19 @@
+# Netlify 部署（v1.3.0）：靜態資產 + 單一 /api function（Neon + S3 兼容存儲）。
+# 環境變數在 Netlify dashboard 設定：ACCESS_PASSWORD、DATABASE_URL、S3_*（見 README）。
+
+[build]
+  command = "npm run build:web"
+  publish = "dist-web"
+  functions = "netlify/functions"
+
+# 所有 /api/* 走單一 function（200 轉發保留原路徑與方法）；其餘路徑服務靜態頁。
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api"
+  status = 200
+
+# 靜態頁是單一入口（前端無客戶端路由），未命中檔的 GET 回到 index.html 保預覽一致。
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

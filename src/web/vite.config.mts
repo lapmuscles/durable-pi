@@ -8,8 +8,10 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
 	server: {
+		allowedHosts: [".monkeycode-ai.live"],
 		proxy: {
-			"/api": { target: "http://127.0.0.1:8787", changeOrigin: false },
+			// 預設 wrangler dev；PI_PROXY_TARGET 可改指可移植 Runtime dev-server（同一 API 契約）
+			"/api": { target: process.env.PI_PROXY_TARGET ?? "http://127.0.0.1:8787", changeOrigin: false },
 		},
 	},
 	build: {

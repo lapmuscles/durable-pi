@@ -132,6 +132,42 @@ npx wrangler deploy
 
 推送 `main` 會自動部署（`.github/workflows/deploy.yml`），需要倉庫 secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`。
 
+### 可移植 Runtime：Netlify / Vercel（Neon + 物件存儲）
+
+同一套 REST 契約也可以在 Node serverless 平台跑。`src/server/` 就是可移植 Runtime：使用者、設定、供應商、會話與檔案 metadata 存 **Neon（Postgres）**，檔案位元組存任何 **S3 相容物件存儲**（Cloudflare R2、MinIO、Wasabi……）。文件上傳／列出／下載／預覽／刪除、設定、供應商、多使用者管理全部可用；代理迴圈相關功能（聊天、知識庫、技能、分享頁、自動化）回 `503` 並指向 Cloudflare 部署——那部分需要每使用者 Durable Object，只有 Cloudflare 提供。
+
+兩平台通用的環境變數：
+
+| 變數 | 必要 | 說明 |
+| --- | --- | --- |
+| `ACCESS_PASSWORD` | 是 | 擁有者密碼；不設時整站回 503（fail-closed） |
+| `DATABASE_URL` | 是 | Neon 連線字串（用 `-pooler`／port 6543 端點；啟動時自動跑 `src/server/schema.ts` 的冪等 DDL） |
+| `S3_ENDPOINT` / `S3_BUCKET` | 要有檔案位元組時 | 物件存儲；不設時所有檔案位元組端點回 503（metadata 照常） |
+| `S3_REGION` | 建議 | 例如 R2 用 `auto`，其他填所在區 |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | 外部 S3 時 | R2 同帳號可留空 |
+| `S3_FORCE_PATH_STYLE` | 僅 MinIO | path-style URL 設 `1` |
+| `PI_ALLOW_OPEN` | 否 | `1` 關閉密碼門（僅本機除錯） |
+| `BUILD` / `DEMO_SHARE_URL` / `REPO_URL` | 否 | 顯示在登入頁；與 Worker 變數同名 |
+| `PI_MEMORY_STORAGE` | 否 | `1` 用記憶體代替 S3 存位元組（僅本機） |
+
+**Netlify**：UI 匯入倉庫即可。`netlify.toml` 已設好 build command（`npm run build:web`）、publish 目錄（`dist-web`）與路由（`/api/*` 指向一個 function 共用 `createApp`；`/*` 指向 `dist-web/index.html`）——UI 不用改任何 build 設定，只需在 Site settings 加上面表格的變數。
+
+**Vercel**：UI 匯入倉庫後必須設一個值：**Project Settings → General → Output Directory = `dist-web`**（Vercel 不允許從 `vercel.json` 設定；build command `npm run build:web` 已在 `vercel.json` 寫好）。`api/api/[[...path]].ts` 會把所有 `/api/*` 轉進同一個 handler。
+
+**本機跑（不用 Cloudflare）：**
+
+```bash
+export DATABASE_URL="postgres://user:password@host/db"
+export S3_ENDPOINT="https://r2.develop.aws"
+export S3_BUCKET="pi-files"
+# 可移植 Runtime server：http://127.0.0.1:8787（PORT / HOST 可覆蓋）
+npm run dev:server
+```
+
+另一個終端開 `npm run dev:web`——Vite 預設把 `/api` 代理到 8787；要指向別端用 `PI_PROXY_TARGET=http://127.0.0.1:9000`。缺 `DATABASE_URL` 時 server 印出缺的變數清單後退出，不會硬撐。
+
+契約一致性由兩套測試鎖住：`tests/unit/portable-runtime.test.ts`（Node in-memory SQLite + 記憶體存儲過全 REST 面）與 `tests/api/api.test.ts` 的檔案上傳／下載／預覽 cases（Worker 端）；兩者都在 CI 跑。
+
 ### 可選：啟用 Workers AI 與 Vectorize
 
 `wrangler.jsonc` 預設**不帶**這兩個繫結，預設安裝也用不到它們：知識庫走 SQLite FTS5，PDF/DOCX 不支援。要開就是把設定加回來，**不用改程式碼**（對應程式碼路徑還在，未繫結時自動降級）。

@@ -5,6 +5,17 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { AssistantEntry, createRegistry, Harness, UsageDoc, watchEvents } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
+import {
+	OWNER_ID,
+	SESSION_COOKIE,
+	SESSION_MAX_AGE,
+	accessToken,
+	authorizedUser,
+	hashCode,
+	randomInvite,
+	timingSafeEqualStr,
+	userAccessSig,
+} from "./worker/lib/auth";
 import { demoShareToken, demoShareUrl } from "./worker/lib/share-render";
 import { createProviderFetch, withProviderFetch } from "./worker/lib/provider-fetch";
 import { userContent } from "./worker/lib/chat-content";
@@ -899,44 +910,8 @@ export class SpikeAgent extends DurableObject {
 
 /* ---------------- 訪問控制（v0.10.0） ---------------- */
 
-const SESSION_COOKIE = "pi_access";
-const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
-/** 主人（沿用舊版單一 token）與邀請使用者（u_ 字首）的區分（v0.43.0）。 */
-const OWNER_ID = "owner";
-
-/** 舊版主人令牌 = HMAC(ACCESS_PASSWORD, 固定串)，改密碼即全體失效。 */
-async function accessToken(password: string): Promise<string> {
-	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-	// 標籤刻意保留舊名：它是簽名輸入的一部分，改了會讓所有既有登入 Cookie 失效。
-	const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("pi-harness-access-v1")));
-	return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** 使用者令牌簽名 = HMAC(ACCESS_PASSWORD, "pi-harness-access-v2:<userId>")。 */
-async function userAccessSig(password: string, userId: string): Promise<string> {
-	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-	const sig = new Uint8Array(
-		await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`pi-harness-access-v2:${userId}`)),
-	);
-	return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function timingSafeEqualStr(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	return diff === 0;
-}
-
-function cookieValue(request: Request, name: string): string | null {
-	const header = request.headers.get("cookie");
-	if (!header) return null;
-	for (const part of header.split(";")) {
-		const [key, ...rest] = part.trim().split("=");
-		if (key === name) return decodeURIComponent(rest.join("="));
-	}
-	return null;
-}
+// 令牌 / Cookie / 邀請碼的純函式在 worker/lib/auth.ts（Netlify、Vercel 等可移植 Runtime 共用）；
+// 這裡只保留依賴 UserRegistry DO 的計數與狀態查詢。
 
 /** 邀請使用者狀態查詢次數（僅測試配置 TEST_REGISTRY_STATS=1 時暴露，用於驗收 NERE-23 的請求放大）。 */
 let registryLookups = 0;
@@ -992,47 +967,12 @@ function clientIp(request: Request): string {
 	return (request.headers.get("cf-connecting-ip") ?? "").trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }
 
-/**
- * 解析登入態（v0.43.0）：
- * - 舊版 64 位 token → 主人；
- * - `<userId>.<sig>` → 對應邀請使用者（每次都確認使用者未被刪除）；
- * - 未配置 ACCESS_PASSWORD → 主人（本地開發/開放模式）。
- */
-async function authorizedUser(
-	request: Request,
-	password: string,
-	env: { UserRegistry: DurableObjectNamespace } | null,
-): Promise<string | null> {
-	if (!password) return OWNER_ID;
-	const token = cookieValue(request, SESSION_COOKIE);
-	if (!token) return null;
-	if (token.length === 64 && timingSafeEqualStr(token, await accessToken(password))) return OWNER_ID;
-	const dot = token.lastIndexOf(".");
-	if (dot <= 0) return null;
-	const userId = token.slice(0, dot);
-	const sig = token.slice(dot + 1);
-	if (userId !== OWNER_ID && !USER_ID_RE.test(userId)) return null;
-	if (!timingSafeEqualStr(sig, await userAccessSig(password, userId))) return null;
-	if (userId === OWNER_ID) return OWNER_ID;
-	if (!env) return null;
-	return (await userEnabled(env, userId)) ? userId : null;
+/** 解析登入態：純判定在 lib/authorizedUser；這裡注入「查登錄檔確認未被刪除」的 DO 端實現。 */
+async function resolveUser(request: Request, password: string, env: { UserRegistry: DurableObjectNamespace } | null): Promise<string | null> {
+	return authorizedUser(request, password, env ? (userId) => userEnabled(env, userId) : null);
 }
 
 /* ---------------- 使用者登錄檔（v0.43.0） ---------------- */
-
-const INVITE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
-
-/** 無歧義隨機串（去掉 0/1/l/o）。 */
-function randomInvite(length: number): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(length));
-	return [...bytes].map((b) => INVITE_ALPHABET[b % INVITE_ALPHABET.length]).join("");
-}
-
-/** 邀請碼雜湊：碼本身高熵，SHA-256 足夠；庫裡不存明文。 */
-async function hashCode(code: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`pi-harness-invite-v1:${code}`));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * 獨立的小 DO：只存 users 表，負責邀請碼校驗與使用者 CRUD。
@@ -1296,7 +1236,7 @@ async function handleRequest(
 			);
 		}
 		const protect = Boolean(password);
-		const userId = await authorizedUser(request, password, env);
+		const userId = await resolveUser(request, password, env);
 
 		// 測試專用計數端點：只有測試配置顯式開啟且請求者是主人時才存在。
 		if (url.pathname === "/api/debug/registry" && request.method === "GET") {

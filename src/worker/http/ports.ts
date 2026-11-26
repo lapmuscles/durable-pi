@@ -4,6 +4,7 @@
  */
 
 import type { KbRef } from "../lib/kb";
+import { USER_ID_RE } from "../lib/auth";
 
 /**
  * `app_settings` 讀取埠（階段 2 的 KbSettings 同形，階段 6 統一收口）。
@@ -12,7 +13,7 @@ import type { KbRef } from "../lib/kb";
 export type SettingsPort = { get(key: string, fallback: string): string; snapshot?(): Record<string, string> };
 
 /** 邀請使用者 id 形如 u_ab12cd34；新分享 token 以 `<userId>.` 字首路由到該使用者的 DO。 */
-export const USER_ID_RE = /^u_[a-z0-9]{6,16}$/;
+export { USER_ID_RE };
 
 /** 使用者分享 token 字首；主人（owner）不加字首，保持舊連結形態。 */
 export function shareTokenPrefix(userKey: string): string {

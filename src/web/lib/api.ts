@@ -261,6 +261,54 @@ function withQuery(path: string, params: Record<string, string>): string {
 	return qs ? `${path}?${qs}` : path;
 }
 
+/** 從 Content-Disposition 抓檔名：優先 RFC 5987 的 filename*，回退到 filename。 */
+function filenameFromDisposition(header: string | null): string | null {
+	if (!header) return null;
+	const star = header.match(/filename\*=(?:UTF-8|utf-8)''([^;]+)/i);
+	if (star && star[1]) {
+		try {
+			return decodeURIComponent(star[1]);
+		} catch {
+			return null;
+		}
+	}
+	const plain = header.match(/filename="([^"]*)"/i) ?? header.match(/filename=([^;]+)/i);
+	return plain && plain[1] ? plain[1].trim() : null;
+}
+
+/**
+ * 下載（v1.3.0）：抓位元組 → objectURL → <a download> 觸發。
+ * 不走 fetch 直接存檔（瀏覽器不會自動下載），也不把 blob 丟給呼叫方管理迴調。
+ */
+async function downloadFileViaAnchor(path: string): Promise<void> {
+	let res: Response;
+	try {
+		res = await fetch(path);
+	} catch {
+		throw new ApiError(0, "網路請求失敗，請檢查服務是否在執行。");
+	}
+	// 錯誤體是 JSON { error }；成功則是二進位位元組。
+	if (!res.ok) {
+		let detail = "";
+		try {
+			const data = (await res.json()) as { error?: unknown };
+			if (data && typeof data.error === "string") detail = data.error;
+		} catch {
+			// 非 JSON 錯誤體（閘道錯誤頁等）：用狀態碼即可
+		}
+		throw new ApiError(res.status, detail || `請求失敗（HTTP ${res.status}）`);
+	}
+	const url = URL.createObjectURL(await res.blob());
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = filenameFromDisposition(res.headers.get("content-disposition")) ?? "download";
+	document.body.appendChild(anchor);
+	anchor.click();
+	anchor.remove();
+	// 延遲回收，給瀏覽器時間開始下載。
+	window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 function jsonPost(body: unknown): RequestInit {
 	return {
 		method: "POST",
@@ -482,6 +530,26 @@ export const api = {
 
 	/** 當前使用者所有會話產出的檔案（v0.45.0）。 */
 	filesAll: (q?: string) => requestJson<{ files?: unknown[] }>(withQuery("/api/files/all", { q: q ?? "" })),
+
+	/**
+	 * 手動上傳（v1.3.0）：multipart/form-data，欄位名 file（可多檔）+ sessionId。
+	 * 失敗響應的 skipped 清單是 UI 文案的分支依據，不能只丟 HTTP 狀態。
+	 */
+	uploadFiles: (files: File[], sessionId: string) => {
+		const form = new FormData();
+		form.append("sessionId", sessionId);
+		for (const file of files) form.append("file", file, file.name);
+		return requestJson<{ ok?: boolean; sessionId?: string; uploaded?: string[]; skipped?: { name: string; reason: string }[] }>(
+			"/api/files/upload",
+			{ method: "POST", body: form },
+		);
+	},
+
+	/** 下載：抓位元組後用 objectURL 觸發瀏覽器下載，回傳實際檔名（取自 content-disposition）。 */
+	downloadFile: (sessionId: string, name: string) => downloadFileViaAnchor(withQuery("/api/files/download", { sessionId, name })),
+
+	/** 預覽：inline 回應，cookie 認證同域有效，可直接當 <img> src 或新分頁開啟。 */
+	previewFileUrl: (sessionId: string, name: string) => withQuery("/api/files/preview", { sessionId, name }),
 
 	/** 使用者知識庫（v0.45.0）：每人獨立，介面自動落在當前使用者 DO。 */
 	kbDocs: () => requestJson<{ docs?: unknown[] }>("/api/kb"),

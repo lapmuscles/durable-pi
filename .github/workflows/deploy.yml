@@ -1,4 +1,6 @@
 # PR 跑構建和金標迴歸；push main 在通過後部署 Worker（靜態資產 + API 同域）。
+# 可移植 Runtime（src/server，Netlify/Vercel）由同一 test job 把關（unit + api 兩端檔案契約）；
+# 部署走各自的 Git 整合（netlify.toml / vercel.json），不經本 workflow。
 # deploy secrets: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID
 name: deploy
 on:
