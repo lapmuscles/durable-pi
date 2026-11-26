@@ -12,7 +12,7 @@ One Worker and Durable Objects. No server, no external database.
 [![Release](https://img.shields.io/github/v/release/dogbro2/durable-pi?label=release&color=0ea5e9)](https://github.com/dogbro2/durable-pi/releases) [![Stars](https://img.shields.io/github/stars/dogbro2/durable-pi?style=flat&color=0ea5e9)](https://github.com/dogbro2/durable-pi/stargazers) [![License](https://img.shields.io/badge/license-MIT-0ea5e9)](LICENSE) [![Deploy](https://github.com/dogbro2/durable-pi/actions/workflows/deploy.yml/badge.svg)](https://github.com/dogbro2/durable-pi/actions/workflows/deploy.yml)<br>
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white) ![Durable Objects](https://img.shields.io/badge/Durable%20Objects-SQLite-0ea5e9) ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
-**English** · [繁體中文](README.zh-TW.md) · [Quick start](#5-minute-quick-start) · [Features](#what-you-get) · [How it works](#how-it-works) · [Deploy](#deploy)
+**English** · [正體中文](README.zh-TW.md) · [Quick start](#5-minute-quick-start) · [Features](#what-you-get) · [How it works](#how-it-works) · [Deploy](#deploy)
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/dogbro2/durable-pi)
 
@@ -220,7 +220,7 @@ Notes:
 
 ## Docs
 
-- [繁體中文 README](README.zh-TW.md) — full feature table, architecture notes, HTTP API, and operational caveats
+- [正體中文 README](README.zh-TW.md) — full feature table, architecture notes, HTTP API, and operational caveats
 - [v1.0.0 release notes](docs/release-notes-v1.0.0.md) — what shipped, with demo links
 - [Knowledge base design](docs/knowledge-base.md) — why FTS5, how chunking and prefetch work, limits
 - [Changelog](CHANGELOG.md) — every release; v1.0.0 entries carry PR numbers

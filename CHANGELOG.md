@@ -52,8 +52,8 @@
 - `deploy.yml` 去掉寫死的原作者倉庫名，改為「有 `CLOUDFLARE_API_TOKEN` 才部署」；冒煙測試改用倉庫變數 `SMOKE_BASE_URL`，未設則跳過
 - `package.json`：版本 1.1.0、`license: MIT`、移除無效 `main`、加 `engines.node>=22`，並把實際被引用的 `typebox` / `@earendil-works/chord` 補進 `dependencies`
 
-### 全站繁體化
-- 所有程式碼註釋、UI 文案、文件與技能內容由簡體轉繁體（OpenCC s2twp），`zh-CN` 全部改為 `zh-TW`（`<html lang>`、`toLocaleString`、`localeCompare`）
+### 全站正体化
+- 所有程式碼註釋、UI 文案、文件與技能內容由簡體轉正體（OpenCC s2twp），`zh-CN` 全部改為 `zh-TW`（`<html lang>`、`toLocaleString`、`localeCompare`）
 - `README.zh-CN.md` 改名為 `README.zh-TW.md`，技能目錄 `skills/catalog.json` 重新生成雜湊
 
 ## v1.0.6（2026-10-26）
