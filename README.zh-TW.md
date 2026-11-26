@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/dogbro2/durable-pi?label=release&color=0ea5e9)](https://github.com/dogbro2/durable-pi/releases) [![Stars](https://img.shields.io/github/stars/dogbro2/durable-pi?style=flat&color=0ea5e9)](https://github.com/dogbro2/durable-pi/stargazers) [![License](https://img.shields.io/badge/license-MIT-0ea5e9)](LICENSE) [![Deploy](https://github.com/dogbro2/durable-pi/actions/workflows/deploy.yml/badge.svg)](https://github.com/dogbro2/durable-pi/actions/workflows/deploy.yml)
 
-[English](README.md) · **繁體中文** · [快速開始](#快速開始) · [部署](#部署)
+[English](README.md) · **正體中文** · [快速開始](#快速開始) · [部署](#部署)
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/dogbro2/durable-pi)
 
